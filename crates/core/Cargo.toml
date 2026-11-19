@@ -1,0 +1,15 @@
+[package]
+name = "rust-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust-core-error = { path = "../error" }
+tracing.workspace = true
+serde.workspace = true
+
+[lib]
+name = "rust_core"
+path = "src/lib.rs"

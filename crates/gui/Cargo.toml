@@ -1,0 +1,11 @@
+[package]
+name = "rust-core-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust-core-error = { path = "../error" }
+egui = "0.37"
+rfd = "0.15"

@@ -1,0 +1,21 @@
+[package]
+name = "rust-core-examples"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rust-core = { path = "../crates/core" }
+rust-core-config = { path = "../crates/config" }
+rust-core-filesystem = { path = "../crates/filesystem" }
+rust-core-logging = { path = "../crates/logging" }
+rust-core-process = { path = "../crates/process" }
+rust-core-platform = { path = "../crates/platform" }
+rust-core-security = { path = "../crates/security" }
+rust-core-network = { path = "../crates/network" }
+rust-core-gui = { path = "../crates/gui" }
+rust-core-error = { path = "../crates/error" }
+
+[lib]
+name = "examples"
+path = "lib.rs"

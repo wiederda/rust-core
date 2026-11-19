@@ -1,0 +1,10 @@
+/target/
+**/*.rs.bk
+.DS_Store
+/cryptool/
+/DiskSize/
+VALIDATION.md
+IMPLEMENTATION_GUIDE.md
+IMPLEMENTATION_COMPLETE.md
+CORE.md
+CHANGELOG.md

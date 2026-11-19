@@ -1,0 +1,12 @@
+[package]
+name = "rust-core-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust-core-error = { path = "../error" }
+sysinfo = "0.37"
+dirs = "6.0"
+url = "2"

@@ -1,0 +1,11 @@
+[package]
+name = "rust-core-filesystem"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust-core-error = { path = "../error" }
+walkdir = "2.5"
+tempfile = "3.14"

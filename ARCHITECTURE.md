@@ -10,7 +10,7 @@
                rust-core  |   Feature-Crates
                     |     |   (filesystem, process,
                     |     |    platform, security,
-                    |     |    network, gui)
+                    |     |    network, gui, xlsx)
                     |     |
               config / logging
 ```

@@ -101,6 +101,45 @@ pub mod size_format {
         }
     }
 
+    /// Formatiert Bytes kompakt mit dezimalen Einheitennamen und einer
+    /// Dezimalstelle ab KiB, z. B. `512 B`, `1.0 KB`, `1.5 MB`, `2.3 GB`.
+    ///
+    /// Im Gegensatz zu [`format_bytes`] werden dezimale Namen (`KB`, `MB`, ...)
+    /// statt IEC-Namen (`KiB`, `MiB`, ...) verwendet. Oberhalb von TB bleibt die
+    /// Einheit TB erhalten.
+    pub fn format_bytes_compact(bytes: u64) -> String {
+        const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+        let mut value = bytes as f64;
+        let mut unit = 0;
+        while value >= 1024.0 && unit < UNITS.len() - 1 {
+            value /= 1024.0;
+            unit += 1;
+        }
+        if unit == 0 {
+            format!("{bytes} B")
+        } else {
+            format!("{value:.1} {}", UNITS[unit])
+        }
+    }
+
+    /// Formatiert eine Zahl mit Tausendertrennzeichen.
+    ///
+    /// Das Trennzeichen wird vom Aufrufer festgelegt, damit die Funktion nicht
+    /// an eine Sprache oder ein Gebietsschema gebunden ist.
+    pub fn format_thousands(value: u64, separator: char) -> String {
+        let digits = value.to_string();
+        let mut formatted = String::with_capacity(digits.len() + digits.len() / 3);
+
+        for (index, character) in digits.chars().rev().enumerate() {
+            if index > 0 && index % 3 == 0 {
+                formatted.push(separator);
+            }
+            formatted.push(character);
+        }
+
+        formatted.chars().rev().collect()
+    }
+
     /// Liefert Erweiterung und Größe der größten Datei unterhalb des Verzeichnisses.
     pub fn get_largest_file_type(dir: &str) -> Result<String> {
         let mut largest: Option<(u64, String)> = None;
@@ -414,6 +453,31 @@ mod tests {
     fn formats_sizes() {
         assert_eq!(size_format::format_bytes(0), "0 B");
         assert_eq!(size_format::format_bytes(1024), "1.00 KiB");
+    }
+
+    #[test]
+    fn formats_compact_sizes() {
+        for (bytes, expected) in [
+            (0, "0 B"),
+            (512, "512 B"),
+            (1024, "1.0 KB"),
+            (1536, "1.5 KB"),
+            (1024 * 1024, "1.0 MB"),
+            (1024 * 1024 * 1024, "1.0 GB"),
+            (1024 * 1024 * 1024 * 1024, "1.0 TB"),
+            (1024 * 1024 * 1024 * 1024 * 1024, "1024.0 TB"),
+        ] {
+            assert_eq!(size_format::format_bytes_compact(bytes), expected);
+        }
+    }
+
+    #[test]
+    fn formats_thousands() {
+        assert_eq!(size_format::format_thousands(0, '.'), "0");
+        assert_eq!(size_format::format_thousands(999, '.'), "999");
+        assert_eq!(size_format::format_thousands(1_000, '.'), "1.000");
+        assert_eq!(size_format::format_thousands(1_234_567, '.'), "1.234.567");
+        assert_eq!(size_format::format_thousands(1_234_567, ','), "1,234,567");
     }
 
     #[test]

@@ -25,6 +25,7 @@ Andere Plattformen werden nicht als Release-Ziel zugesichert. Einzelne plattform
 | `rust-core-network` | Asynchrone HTTP-/HTTPS-Funktionen auf Basis von reqwest |
 | `rust-core-logging` | Logging auf Basis von tracing |
 | `rust-core-gui` | Optionale egui-Komponenten und native Datei-/Verzeichnisauswahl |
+| `rust-core-xlsx` | Anwendungsneutrale Helfer für Excel-Blattnamen und Dateinamen |
 
 ## Prüfen und testen
 

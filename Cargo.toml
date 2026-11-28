@@ -11,6 +11,7 @@ members = [
     "crates/security",
     "crates/network",
     "crates/gui",
+    "crates/xlsx",
 ]
 
 [workspace.package]

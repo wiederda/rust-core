@@ -1761,7 +1761,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rust-core-error",
  "serde",
@@ -1770,7 +1770,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rust-core",
  "rust-core-error",
@@ -1783,14 +1783,14 @@ dependencies = [
 
 [[package]]
 name = "rust-core-error"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "rust-core-filesystem"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rust-core-error",
  "tempfile",
@@ -1799,7 +1799,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-gui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "egui",
  "rfd",
@@ -1808,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-logging"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "rust-core",
@@ -1820,7 +1820,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-network"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "reqwest",
  "rust-core-error",
@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-platform"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs",
  "rust-core-error",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-process"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rust-core-error",
  "sysinfo",
@@ -1849,7 +1849,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-security"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rand 0.8.8",
  "rust-core-error",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-xlsx"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rustc-hash"

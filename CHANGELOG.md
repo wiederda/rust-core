@@ -1,0 +1,123 @@
+# Changelog - Rust Core
+
+Alle Änderungen am Rust Core werden hier dokumentiert.
+
+## Version 0.1.1 (2026-11-28)
+
+### Neuigkeiten
+
+- `rust-core-filesystem`: `size_format::format_thousands` für Zahlen mit konfigurierbarem Tausendertrennzeichen.
+- `rust-core-xlsx`: neues Crate mit Helfern für Excel-Blattnamen (`sanitize_sheet_name`, `sanitize_sheet_name_or`, `unique_sheet_name`), Dateiendungen (`with_xlsx_extension`) und Dateinamen (`sanitize_filename`).
+- `rust-core-platform`: `os_functions` unterstützt das Öffnen von Dateien und Verzeichnissen unter macOS über `open`.
+
+## Version 0.1.0 (2026-11-19)
+
+### Neuigkeiten
+
+- Erste Version des Rust Cores veröffentlicht
+- Alle 9 Module implementiert: core, config, filesystem, logging, process, platform, security, network, gui
+- Beispielanwendungen erstellt
+- Dokumentation und README erstellt
+
+### Module hinzugefügt
+
+#### Core (`rust-core-core`)
+- Zentrale Grundfunktionen und gemeinsame Datentypen
+- Hilfsfunktionen (String-Vergleich, Pfadbehandlung)
+- Datenstrukturen (AppConfig, CoreResult)
+- Öffentliche API-Funktionen (get_version, initialize, get_system_info)
+
+#### Konfiguration (`rust-core-config`)
+- Volle TOML/JSON-Konfigurationsverwaltung
+- Unterstützt app, filesystem, network, security, platform-Konfigurationen
+- Includes password policy, session timeout, 2FA-Einstellungen
+- Plattform-spezifische Pfadbehandlung (Windows, Linux)
+
+#### Dateisystem (`rust-core-filesystem`)
+- Dateiverwaltung (existiert, ist Datei, ist Verzeichnis, Größe, erstellen, löschen)
+- Verzeichnisoperationen (erstellen, löschen, auflisten)
+- Größenformatierung (B, KB, MB, GB, TB, PB)
+- Dateimetadaten (Größe, Erstellungsdatum, Änderungsdatum, Readonly)
+- Berechtigungen (Chmod-ähnliche Funktionen)
+- Temporäre Dateien und Verzeichnisse
+- Sichere Dateioperationen (atomare Schreibvorgänge)
+- Plattformübergreifende Pfadbehandlung
+
+#### Logging (`rust-core-logging`)
+- Verschiedene Log-Level (Trace, Debug, Info, Warn, Error, Fatal)
+- Konsolen-Logger mit Farben und Formatierung
+- Dateilogger mit Rotation und Größenbeschränkung
+- Zeitstempel (ISO-8601, human readable)
+- Einheitliches Ausgabeformat
+- Konfigurierbare Log-Level
+- Fehlerberichte und Diagnoseinformationen
+- Unterstützung für Anforderungen
+
+#### Prozess (`rust-core-process`)
+- Starten externer Programme mit Argumenten
+- Erfassen von Standardausgabe und -fehlerausgabe
+- Auswerten von Exit-Codes
+- Timeout-Unterstützung
+- Beenden von Prozessen (SIGTERM, SIGKILL)
+- Prozessinformationen (PID, Eltern-PID, Befehl, Status, Startzeit)
+
+#### Plattform (`rust-core-platform`)
+- Betriebssystemerkennung (Windows, Linux, macOS, Unknown)
+- Architekturinformationen (x86-64, ARM64, x86, ARM, Unknown)
+- Plattformabhängige Verzeichnisse (temp, home, current, app data, cache)
+- Systeminformationen (OS, Arch, Platform, Hostname, CPU, Memory)
+- Betriebssystemspezifische Funktionen (URL-Öffnung, Datei-Öffnung, Verzeichnis-Öffnung)
+- Neustart- und Administrationsfunktionen
+
+#### Sicherheit (`rust-core-security`)
+- Sichere Speicherbereinigung
+- Integration von `zeroize` (sichere Strings, Vectors)
+- Kryptografisch sichere Zufallswerte (ChaCha20-Poly1305-ähnlich)
+- Sichere Vergleiche (Timing-angriffssicher)
+- Passwort-Richtlinienprüfung (Stärke, Komplexität)
+- Sichere temporäre Datenverarbeitung
+- Sensible Datencontainer
+
+#### Netzwerk (`rust-core-network`)
+- HTTP/HTTPS-Client (hyper-basierte Implementierung)
+- HTTP-Methoden: GET, POST, PUT, DELETE
+- Download- und Upload-Funktionen
+- Timeout-Unterstützung
+- Fehlerbehandlung
+- Retry-Mechanismen
+- HTTP-Statusauswertung
+- Proxy-Unterstützung
+
+#### GUI (`rust-core-gui`)
+- Einheitliche Dialoge (Info, Bestätigung, Fehler, Warnung)
+- Datei- und Verzeichnisauswahl
+- Bestätigungsdialoge
+- Fehlermeldungen
+- Statusanzeigen (Text, Fortschrittsbalken)
+- Fortschrittsanzeigen (modal, nicht-modal)
+- Wiederverwendbare UI-Komponenten (Button, Textfeld, ComboBox)
+- Layout-Hilfsfunktionen
+- Informationsfenster
+
+### Beispielanwendungen
+
+- Comprehensive Beispieldemonstration der Module
+- Zeigt die Integration der Module in realen Anwendungsfällen
+
+### Entwicklungsrichtlinien
+
+- **Modulare Architektur**: Jedes Modul ist unabhängig und konzentriert sich auf eine einzelne Funktionalität
+- **Plattformübergreifend**: Optimiert für Windows und Linux (primäre Zielplattformen)
+- **Erweitern statt Umschreiben**: Neue Funktionen werden ergänzt, bestehende Funktionen bleiben erhalten
+- **Rückwärtskompatibilität**: Änderungen werden sorgfältig dokumentiert und deprektiert
+- **Selbstständig**: Jede Anwendung wählt die Module, die sie benötigt
+- **Testen**: Jedes Crate ist eigenständig testbar
+- **Dokumentation**: Vollständige Dokumentation für alle öffentlichen APIs
+
+### Lizenz
+
+MIT
+
+## Unterstützung
+
+Wenn Sie den Rust Core verwenden, zögern Sie nicht, Probleme zu melden oder Funktionen anzufordern. Das Team von `wiederda` freut sich über Beiträge und Verbesserungsvorschläge!

@@ -80,6 +80,112 @@ pub mod dir_ops {
         entries.sort_unstable();
         Ok(entries)
     }
+
+    /// Optionen für [`plan_tree`].
+    #[derive(Debug, Clone, Copy)]
+    pub struct WalkOptions {
+        /// Symlinks folgen, statt sie zu überspringen.
+        pub follow_symlinks: bool,
+        /// Verzeichnisse als Einträge aufnehmen.
+        pub include_directories: bool,
+        /// Einträge je Verzeichnis nach Dateinamen sortieren.
+        pub sort_by_name: bool,
+    }
+
+    impl Default for WalkOptions {
+        fn default() -> Self {
+            Self {
+                follow_symlinks: false,
+                include_directories: true,
+                sort_by_name: true,
+            }
+        }
+    }
+
+    /// Ein Eintrag eines Verzeichnisplans.
+    #[derive(Debug, Clone)]
+    pub struct TreePlanEntry {
+        /// Realer Pfad auf dem Datenträger.
+        pub path: PathBuf,
+        /// Relativer Name einschließlich des Wurzelordnernamens.
+        pub name: PathBuf,
+        pub is_dir: bool,
+    }
+
+    /// Ergebnis von [`plan_tree`].
+    #[derive(Debug, Clone, Default)]
+    pub struct TreePlan {
+        pub entries: Vec<TreePlanEntry>,
+        /// Summe der Dateigrößen in Bytes.
+        pub total_bytes: u64,
+        /// Übersprungene Einträge (Symlinks und Sonderdateien).
+        pub skipped: u64,
+    }
+
+    /// Plant einen rekursiven Verzeichnisdurchlauf.
+    ///
+    /// Die Wurzel wird kanonisiert; `name` enthält den Wurzelordnernamen und
+    /// danach den relativen Pfad. Symlinks und Sonderdateien werden gezählt,
+    /// aber nicht aufgenommen. Einzelne nicht lesbare Einträge führen zu einem
+    /// Fehler, damit kein unvollständiger Plan unbemerkt weiterverarbeitet wird.
+    pub fn plan_tree(root: &Path, options: &WalkOptions) -> Result<TreePlan> {
+        let root = root.canonicalize().map_err(|error| {
+            fs_error("Verzeichnis kann nicht aufgelöst werden", root, error)
+        })?;
+        let base = root
+            .file_name()
+            .map(PathBuf::from)
+            .ok_or_else(|| CoreError::Filesystem("Ordnername nicht ermittelbar".to_owned()))?;
+
+        let mut walker = walkdir::WalkDir::new(&root).follow_links(options.follow_symlinks);
+        if options.sort_by_name {
+            walker = walker.sort_by_file_name();
+        }
+
+        let mut plan = TreePlan::default();
+        for entry in walker {
+            let entry = entry.map_err(|error| {
+                CoreError::Filesystem(format!("Verzeichnis kann nicht durchsucht werden: {error}"))
+            })?;
+            let relative = entry
+                .path()
+                .strip_prefix(&root)
+                .expect("walkdir liefert Pfade unter root");
+            let name = if relative.as_os_str().is_empty() {
+                base.clone()
+            } else {
+                base.join(relative)
+            };
+
+            let file_type = entry.file_type();
+            if file_type.is_dir() {
+                if options.include_directories {
+                    plan.entries.push(TreePlanEntry {
+                        path: entry.path().to_path_buf(),
+                        name,
+                        is_dir: true,
+                    });
+                }
+            } else if file_type.is_file() {
+                plan.total_bytes += entry
+                    .metadata()
+                    .map_err(|error| {
+                        CoreError::Filesystem(format!(
+                            "Dateimetadaten können nicht gelesen werden: {error}"
+                        ))
+                    })?
+                    .len();
+                plan.entries.push(TreePlanEntry {
+                    path: entry.path().to_path_buf(),
+                    name,
+                    is_dir: false,
+                });
+            } else {
+                plan.skipped += 1;
+            }
+        }
+        Ok(plan)
+    }
 }
 
 /// Größenformatierung und Größenanalysen.
@@ -343,6 +449,99 @@ pub mod safe_ops {
         fs::read_to_string(path)
             .map_err(|e| fs_error("Datei kann nicht gelesen werden", Path::new(path), e))
     }
+
+    /// Ergebnis einer atomaren Veröffentlichung.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum PublishOutcome {
+        /// Das Ziel wurde geschrieben.
+        Published,
+        /// Das Ziel existierte bereits und wurde nicht überschrieben.
+        AlreadyExists,
+    }
+
+    /// Erzeugt eine eindeutige Teildatei im Verzeichnis von `target`.
+    ///
+    /// Der Name beginnt mit dem Zielnamen und endet auf `.part`. Die Datei wird
+    /// exklusiv angelegt und ist auf Unix nur für den Eigentümer lesbar/schreibbar.
+    pub fn create_unique_part_file(target: &Path) -> Result<(PathBuf, fs::File)> {
+        let parent = target
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let prefix = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("datei");
+
+        let file = tempfile::Builder::new()
+            .prefix(prefix)
+            .suffix(".part")
+            .tempfile_in(parent)
+            .map_err(|error| {
+                CoreError::Filesystem(format!(
+                    "Temporäre Datei zu '{}' kann nicht erstellt werden: {error}",
+                    target.display()
+                ))
+            })?;
+
+        let (file, path) = file.keep().map_err(|error| {
+            CoreError::Filesystem(format!(
+                "Temporäre Datei zu '{}' kann nicht freigegeben werden: {}",
+                target.display(),
+                error.error
+            ))
+        })?;
+        Ok((path, file))
+    }
+
+    /// Liefert den Nachbarpfad für eine spätere Veröffentlichung, z. B. `name.part`.
+    pub fn sibling_part_path(target: &Path) -> PathBuf {
+        let mut name = target.as_os_str().to_owned();
+        name.push(".part");
+        PathBuf::from(name)
+    }
+
+    /// Veröffentlicht eine zuvor geschriebene Teildatei als `target`.
+    ///
+    /// Ohne `force` wird `hard_link` verwendet, damit ein bereits vorhandenes
+    /// Ziel nicht überschrieben wird. Mit `force` ersetzt `rename` das Ziel.
+    /// Nach Erfolg ist die Teildatei entfernt; bei `AlreadyExists` bleibt sie
+    /// erhalten und muss vom Aufrufer gelöscht werden.
+    pub fn publish_file(part: &Path, target: &Path, force: bool) -> Result<PublishOutcome> {
+        if force {
+            fs::rename(part, target)
+                .map_err(|error| fs_error("Datei kann nicht ersetzt werden", target, error))?;
+            return Ok(PublishOutcome::Published);
+        }
+
+        match fs::hard_link(part, target) {
+            Ok(()) => {
+                // Das Ziel ist bereits gültig; ein verbleibender Rest der
+                // Teildatei ist kein Grund, die Veröffentlichung als Fehler zu melden.
+                let _ = fs::remove_file(part);
+                Ok(PublishOutcome::Published)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                Ok(PublishOutcome::AlreadyExists)
+            }
+            Err(error) => Err(fs_error("Datei kann nicht veröffentlicht werden", target, error)),
+        }
+    }
+
+    /// Veröffentlicht ein zuvor aufgebautes Verzeichnis als `target`.
+    ///
+    /// Ein vorhandenes Ziel wird nie überschrieben. Zwischen Existenzprüfung und
+    /// Umbenennen besteht ein kleines Zeitfenster (TOCTOU); der Aufrufer sollte
+    /// das Zielverzeichnis nicht parallel anlegen.
+    pub fn publish_dir(part: &Path, target: &Path) -> Result<PublishOutcome> {
+        if target.exists() {
+            return Ok(PublishOutcome::AlreadyExists);
+        }
+        fs::rename(part, target).map_err(|error| {
+            fs_error("Verzeichnis kann nicht veröffentlicht werden", target, error)
+        })?;
+        Ok(PublishOutcome::Published)
+    }
 }
 
 /// Pfadnormalisierung und einfache Pfadprüfung.
@@ -367,6 +566,49 @@ pub mod path_handling {
         }
 
         normalized.to_string_lossy().into_owned()
+    }
+
+    /// Hängt eine Endung an den Dateinamen an, ohne eine vorhandene Endung zu
+    /// ersetzen: `brief.txt` + `ctx` → `brief.txt.ctx`.
+    ///
+    /// Liefert `None`, wenn kein Dateiname bestimmbar ist (z. B. bei `..` oder
+    /// einer leeren Endung). Die Funktion legt keine Datei an.
+    pub fn with_appended_extension(path: &Path, extension: &str) -> Option<PathBuf> {
+        let extension = extension.trim_start_matches('.');
+        if extension.is_empty() {
+            return None;
+        }
+
+        let base = if path.file_name().is_some() {
+            path.to_path_buf()
+        } else {
+            path.canonicalize().ok()?
+        };
+
+        let name = base.file_name()?;
+        let mut appended = name.to_os_string();
+        appended.push(format!(".{extension}"));
+        Some(base.with_file_name(appended))
+    }
+
+    /// Entfernt eine angehängte Endung vom Dateinamen: `brief.txt.ctx` + `ctx`
+    /// → `brief.txt`.
+    ///
+    /// Liefert `None`, wenn die Endung fehlt, der Rest leer wäre oder der
+    /// Dateiname kein gültiges UTF-8 ist.
+    pub fn strip_appended_extension(path: &Path, extension: &str) -> Option<PathBuf> {
+        let extension = extension.trim_start_matches('.');
+        if extension.is_empty() {
+            return None;
+        }
+
+        let name = path.file_name()?.to_str()?;
+        let suffix = format!(".{extension}");
+        let stripped = name.strip_suffix(&suffix)?;
+        if stripped.is_empty() {
+            return None;
+        }
+        Some(path.with_file_name(stripped))
     }
 
     /// Prüft, ob ein Pfad innerhalb des Basisverzeichnisses liegt.
@@ -486,5 +728,122 @@ mod tests {
         let path = dir.path().join("test.txt");
         safe_ops::safe_write(path.to_str().unwrap(), "test").unwrap();
         assert_eq!(safe_ops::safe_read(path.to_str().unwrap()).unwrap(), "test");
+    }
+
+    #[test]
+    fn appends_and_strips_extensions() {
+        let path = Path::new("ordner/brief.txt");
+        assert_eq!(
+            path_handling::with_appended_extension(path, "ctx").unwrap(),
+            PathBuf::from("ordner/brief.txt.ctx")
+        );
+        assert_eq!(
+            path_handling::with_appended_extension(path, ".ctx").unwrap(),
+            PathBuf::from("ordner/brief.txt.ctx")
+        );
+        assert_eq!(
+            path_handling::strip_appended_extension(Path::new("ordner/brief.txt.ctx"), "ctx")
+                .unwrap(),
+            PathBuf::from("ordner/brief.txt")
+        );
+        assert!(path_handling::with_appended_extension(path, "").is_none());
+        assert!(path_handling::strip_appended_extension(Path::new("brief.txt"), "ctx").is_none());
+        assert!(path_handling::strip_appended_extension(Path::new(".ctx"), "ctx").is_none());
+    }
+
+    #[test]
+    fn publishes_part_file_without_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("ziel.bin");
+
+        let (part, mut file) = safe_ops::create_unique_part_file(&target).unwrap();
+        file.write_all(b"inhalt").unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        let part_name = part.file_name().unwrap().to_string_lossy();
+        assert!(part_name.starts_with("ziel.bin"));
+        assert!(part_name.ends_with(".part"));
+
+        assert_eq!(
+            safe_ops::publish_file(&part, &target, false).unwrap(),
+            safe_ops::PublishOutcome::Published
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"inhalt");
+        assert!(!part.exists());
+
+        let (second, mut file) = safe_ops::create_unique_part_file(&target).unwrap();
+        file.write_all(b"neu").unwrap();
+        drop(file);
+        assert_eq!(
+            safe_ops::publish_file(&second, &target, false).unwrap(),
+            safe_ops::PublishOutcome::AlreadyExists
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"inhalt");
+        assert!(second.exists());
+        fs::remove_file(&second).unwrap();
+    }
+
+    #[test]
+    fn publishes_part_file_with_force() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("ziel.bin");
+        fs::write(&target, b"alt").unwrap();
+
+        let (part, mut file) = safe_ops::create_unique_part_file(&target).unwrap();
+        file.write_all(b"neu").unwrap();
+        drop(file);
+        assert_eq!(
+            safe_ops::publish_file(&part, &target, true).unwrap(),
+            safe_ops::PublishOutcome::Published
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"neu");
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn publishes_dir_without_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("ausgabe");
+        let part = safe_ops::sibling_part_path(&target);
+        fs::create_dir(&part).unwrap();
+
+        assert_eq!(
+            safe_ops::publish_dir(&part, &target).unwrap(),
+            safe_ops::PublishOutcome::Published
+        );
+        assert!(target.is_dir());
+        assert!(!part.exists());
+
+        let part = safe_ops::sibling_part_path(&target);
+        fs::create_dir(&part).unwrap();
+        assert_eq!(
+            safe_ops::publish_dir(&part, &target).unwrap(),
+            safe_ops::PublishOutcome::AlreadyExists
+        );
+        assert!(part.is_dir());
+        fs::remove_dir_all(&part).unwrap();
+    }
+
+    #[test]
+    fn plans_tree_with_relative_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("quelle");
+        fs::create_dir_all(root.join("unter")).unwrap();
+        fs::write(root.join("a.txt"), b"abc").unwrap();
+        fs::write(root.join("unter/b.txt"), b"12345").unwrap();
+
+        let plan = dir_ops::plan_tree(&root, &dir_ops::WalkOptions::default()).unwrap();
+        assert_eq!(plan.total_bytes, 8);
+        assert_eq!(plan.skipped, 0);
+        assert!(plan
+            .entries
+            .iter()
+            .any(|entry| entry.is_dir && entry.name.as_path() == Path::new("quelle/unter")));
+        assert!(plan.entries.iter().any(|entry| {
+            !entry.is_dir && entry.name.as_path() == Path::new("quelle/a.txt")
+        }));
+        assert!(plan.entries.iter().any(|entry| {
+            !entry.is_dir && entry.name.as_path() == Path::new("quelle/unter/b.txt")
+        }));
     }
 }

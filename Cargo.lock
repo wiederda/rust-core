@@ -650,6 +650,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -689,6 +690,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "futures-sink"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
+
+[[package]]
 name = "futures-task"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -703,6 +710,7 @@ dependencies = [
  "futures-core",
  "futures-io",
  "futures-macro",
+ "futures-sink",
  "futures-task",
  "memchr",
  "pin-project-lite",
@@ -1691,7 +1699,9 @@ checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
 dependencies = [
  "base64 0.22.1",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "futures-util",
  "http",
  "http-body",
  "http-body-util",
@@ -1761,7 +1771,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rust-core-error",
  "serde",
@@ -1770,7 +1780,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-config"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rust-core",
  "rust-core-error",
@@ -1783,14 +1793,14 @@ dependencies = [
 
 [[package]]
 name = "rust-core-error"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "rust-core-filesystem"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rust-core-error",
  "tempfile",
@@ -1799,7 +1809,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-gui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "egui",
  "rfd",
@@ -1808,7 +1818,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-logging"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "rust-core",
@@ -1820,7 +1830,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-network"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "reqwest",
  "rust-core-error",
@@ -1829,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-platform"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "dirs",
  "rust-core-error",
@@ -1839,7 +1849,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-process"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rust-core-error",
  "sysinfo",
@@ -1849,7 +1859,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-security"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rand 0.8.8",
  "rust-core-error",
@@ -1860,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "rust-core-xlsx"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "rustc-hash"

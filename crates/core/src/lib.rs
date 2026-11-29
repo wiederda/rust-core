@@ -67,6 +67,46 @@ pub mod types {
     }
 }
 
+/// Fortschrittswert für lang laufende Operationen.
+pub mod progress {
+    /// Erreichte und gesamte Arbeitseinheiten, z. B. Bytes.
+    ///
+    /// Der Typ enthält bewusst keine Callback- oder Thread-Logik; die
+    /// Drosselung und Darstellung bleibt in der jeweiligen Anwendung.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct Progress {
+        pub done: u64,
+        pub total: u64,
+    }
+
+    impl Progress {
+        pub const fn new(done: u64, total: u64) -> Self {
+            Self { done, total }
+        }
+
+        /// Fortschritt in Prozent (`0..=100`).
+        ///
+        /// Ohne bekanntes Gesamtziel (`total == 0`) gilt der Vorgang als
+        /// abgeschlossen und liefert `100`.
+        pub fn percent(self) -> u8 {
+            if self.total == 0 {
+                return 100;
+            }
+            ((self.done as u128 * 100) / self.total as u128).min(100) as u8
+        }
+
+        /// Fortschritt als Anteil (`0.0..=1.0`).
+        ///
+        /// Ohne bekanntes Gesamtziel liefert die Funktion `1.0`.
+        pub fn fraction(self) -> f32 {
+            if self.total == 0 {
+                return 1.0;
+            }
+            (self.done as f64 / self.total as f64).min(1.0) as f32
+        }
+    }
+}
+
 /// Öffentliche Fehler- und Ergebnistypen.
 pub use rust_core_error::{CoreError, Result};
 
@@ -108,5 +148,16 @@ mod tests {
     fn absolute_path_is_absolute() {
         let path = abs_path("some/relative/path");
         assert!(std::path::Path::new(&path).is_absolute());
+    }
+
+    #[test]
+    fn progress_reports_percentage_and_fraction() {
+        use super::progress::Progress;
+        assert_eq!(Progress::new(0, 0).percent(), 100);
+        assert_eq!(Progress::new(0, 200).percent(), 0);
+        assert_eq!(Progress::new(50, 200).percent(), 25);
+        assert_eq!(Progress::new(300, 200).percent(), 100);
+        assert_eq!(Progress::new(0, 0).fraction(), 1.0);
+        assert_eq!(Progress::new(1, 4).fraction(), 0.25);
     }
 }

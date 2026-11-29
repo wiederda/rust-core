@@ -1,11 +1,93 @@
 //! HTTP- und HTTPS-Funktionen auf Basis von reqwest.
 
-use reqwest::{Client, Method, Request, Response};
+use reqwest::{Client, Method, Request, Response, Url};
 use rust_core_error::{CoreError, Result};
 use std::time::Duration;
 
 fn network_error(context: &str, error: impl std::fmt::Display) -> CoreError {
     CoreError::Network(format!("{context}: {error}"))
+}
+
+/// URL-Regeln für HTTP-Endpunkte, die der Benutzer konfigurieren kann.
+pub mod url_policy {
+    use reqwest::Url;
+    use std::net::IpAddr;
+
+    /// Normalisiert eine HTTP(S)-URL. Ohne Schema wird HTTP angenommen;
+    /// HTTP ist ausschließlich für Loopback-Adressen zulässig.
+    pub fn normalize_http_url(input: &str) -> String {
+        let input = input.trim().trim_end_matches('/');
+        if input.is_empty() {
+            return String::new();
+        }
+        let candidate = if input.contains("://") {
+            input.to_owned()
+        } else {
+            format!("http://{input}")
+        };
+        match Url::parse(&candidate) {
+            Ok(url) if is_http_url_allowed(&url) => url.as_str().trim_end_matches('/').to_owned(),
+            _ => String::new(),
+        }
+    }
+
+    /// Erlaubt HTTPS sowie HTTP ausschließlich für localhost oder Loopback-IP.
+    pub fn is_http_url_allowed(url: &Url) -> bool {
+        if !url.username().is_empty() || url.password().is_some() {
+            return false;
+        }
+        match url.scheme() {
+            "https" => url.host_str().is_some(),
+            "http" => match url.host_str() {
+                Some("localhost") => true,
+                Some(host) => host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()),
+                None => false,
+            },
+            _ => false,
+        }
+    }
+}
+
+/// Blockierende HTTP-Funktionen für synchrone Anwendungen.
+pub mod blocking {
+    use super::*;
+    use std::io::Read;
+
+    /// Führt einen GET mit Gesamt-Timeout und maximaler Antwortgröße aus.
+    /// Weiterleitungen werden nur verfolgt, wenn auch deren Ziel die URL-Policy erfüllt.
+    pub fn get_limited(url: &str, timeout: Duration, max_bytes: u64) -> Result<Vec<u8>> {
+        let parsed = Url::parse(url).map_err(|e| network_error("Ungültige HTTP-URL", e))?;
+        if !crate::url_policy::is_http_url_allowed(&parsed) {
+            return Err(CoreError::Network("HTTP-URL ist nicht zulässig".to_owned()));
+        }
+        let client = reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if crate::url_policy::is_http_url_allowed(attempt.url()) {
+                    attempt.follow()
+                } else {
+                    attempt.stop()
+                }
+            }))
+            .build()
+            .map_err(|e| network_error("HTTP-Client kann nicht erstellt werden", e))?;
+        let response = client
+            .get(parsed)
+            .send()
+            .and_then(reqwest::blocking::Response::error_for_status)
+            .map_err(|e| network_error("GET-Anfrage fehlgeschlagen", e))?;
+        let mut bytes = Vec::new();
+        response
+            .take(max_bytes.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| network_error("GET-Antwort kann nicht gelesen werden", e))?;
+        if bytes.len() as u64 > max_bytes {
+            return Err(CoreError::Network(format!(
+                "HTTP-Antwort überschreitet das Limit von {max_bytes} Bytes"
+            )));
+        }
+        Ok(bytes)
+    }
 }
 
 /// HTTP-Client.

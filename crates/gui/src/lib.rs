@@ -47,27 +47,78 @@ pub mod dialogs {
 /// Native Datei- und Verzeichnisauswahl.
 pub mod file_select {
     use super::*;
+    use std::path::PathBuf;
 
     /// Öffnet einen nativen Dateidialog. `filter` ist eine Dateiendung ohne Punkt.
     pub fn open_file_dialog(_ctx: &Context, title: &str, filter: &str) -> Option<String> {
-        let mut dialog = rfd::FileDialog::new().set_title(title);
         let extension = filter
             .trim()
             .trim_start_matches("*.")
             .trim_start_matches('.');
-        if !extension.is_empty() {
-            dialog = dialog.add_filter(extension, &[extension]);
-        }
-        dialog
-            .pick_file()
-            .map(|path| path.to_string_lossy().into_owned())
+        let selected = if extension.is_empty() {
+            pick_file_with_title(title)
+        } else {
+            pick_file_filtered(title, extension, &[extension])
+        };
+        selected.map(|path| path.to_string_lossy().into_owned())
     }
 
     pub fn open_directory_dialog(_ctx: &Context, title: &str) -> Option<String> {
+        pick_folder_with_title(title).map(|path| path.to_string_lossy().into_owned())
+    }
+
+    /// Öffnet einen Dateidialog ohne Titel und liefert den vollen Pfad.
+    pub fn pick_file() -> Option<PathBuf> {
+        rfd::FileDialog::new().pick_file()
+    }
+
+    /// Öffnet einen Dateidialog mit Titel.
+    pub fn pick_file_with_title(title: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new().set_title(title).pick_file()
+    }
+
+    /// Öffnet einen Dateidialog mit einem Filter aus mehreren Endungen.
+    ///
+    /// `filter_name` ist die sichtbare Bezeichnung, `extensions` enthält die
+    /// Endungen ohne Punkt (z. B. `&["asc", "pgp"]`).
+    pub fn pick_file_filtered(
+        title: &str,
+        filter_name: &str,
+        extensions: &[&str],
+    ) -> Option<PathBuf> {
         rfd::FileDialog::new()
             .set_title(title)
-            .pick_folder()
-            .map(|path| path.to_string_lossy().into_owned())
+            .add_filter(filter_name, extensions)
+            .pick_file()
+    }
+
+    /// Öffnet einen Dialog zur Mehrfachauswahl von Dateien.
+    pub fn pick_files() -> Option<Vec<PathBuf>> {
+        rfd::FileDialog::new().pick_files()
+    }
+
+    /// Öffnet einen Verzeichnisdialog ohne Titel.
+    pub fn pick_folder() -> Option<PathBuf> {
+        rfd::FileDialog::new().pick_folder()
+    }
+
+    /// Öffnet einen Verzeichnisdialog mit Titel.
+    pub fn pick_folder_with_title(title: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new().set_title(title).pick_folder()
+    }
+
+    /// Öffnet einen Speichern-Dialog mit vorgeschlagenem Dateinamen.
+    ///
+    /// Ein leerer `default_name` wird ignoriert. Der Aufrufer muss ein
+    /// bereits vorhandenes Ziel selbst prüfen.
+    pub fn save_file(default_name: &str) -> Option<PathBuf> {
+        let dialog = rfd::FileDialog::new();
+        let dialog = if default_name.is_empty() {
+            dialog
+        } else {
+            dialog.set_file_name(default_name)
+        };
+        dialog.save_file()
     }
 }
 

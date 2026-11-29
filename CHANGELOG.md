@@ -2,6 +2,16 @@
 
 Alle Änderungen am Rust Core werden hier dokumentiert.
 
+## Unveröffentlicht
+
+### Neuigkeiten
+
+- `rust-core`: `progress::Progress` mit `percent` und `fraction` als gemeinsamer Fortschrittswert.
+- `rust-core-filesystem`: `path_handling::with_appended_extension` und `strip_appended_extension` für angehängte Dateiendungen.
+- `rust-core-filesystem`: `safe_ops::create_unique_part_file`, `sibling_part_path`, `publish_file` und `publish_dir` für atomare, dateibasierte Ausgaben mit optionalem Überschreiben.
+- `rust-core-filesystem`: `dir_ops::plan_tree` mit `WalkOptions`, `TreePlan` und `TreePlanEntry` für rekursive Verzeichnispläne inklusive Größe und übersprungener Sonderdateien.
+- `rust-core-gui`: `file_select` bietet zusätzlich `pick_file`, `pick_file_with_title`, `pick_file_filtered`, `pick_files`, `pick_folder`, `pick_folder_with_title` und `save_file` mit `PathBuf`-Rückgabe.
+
 ## Version 0.1.1 (2026-11-28)
 
 ### Neuigkeiten

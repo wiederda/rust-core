@@ -8,6 +8,7 @@ members = [
     "crates/logging",
     "crates/process",
     "crates/platform",
+    "crates/explorer",
     "crates/security",
     "crates/network",
     "crates/gui",

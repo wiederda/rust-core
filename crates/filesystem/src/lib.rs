@@ -129,9 +129,9 @@ pub mod dir_ops {
     /// aber nicht aufgenommen. Einzelne nicht lesbare Einträge führen zu einem
     /// Fehler, damit kein unvollständiger Plan unbemerkt weiterverarbeitet wird.
     pub fn plan_tree(root: &Path, options: &WalkOptions) -> Result<TreePlan> {
-        let root = root.canonicalize().map_err(|error| {
-            fs_error("Verzeichnis kann nicht aufgelöst werden", root, error)
-        })?;
+        let root = root
+            .canonicalize()
+            .map_err(|error| fs_error("Verzeichnis kann nicht aufgelöst werden", root, error))?;
         let base = root
             .file_name()
             .map(PathBuf::from)
@@ -524,7 +524,11 @@ pub mod safe_ops {
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 Ok(PublishOutcome::AlreadyExists)
             }
-            Err(error) => Err(fs_error("Datei kann nicht veröffentlicht werden", target, error)),
+            Err(error) => Err(fs_error(
+                "Datei kann nicht veröffentlicht werden",
+                target,
+                error,
+            )),
         }
     }
 
@@ -538,7 +542,11 @@ pub mod safe_ops {
             return Ok(PublishOutcome::AlreadyExists);
         }
         fs::rename(part, target).map_err(|error| {
-            fs_error("Verzeichnis kann nicht veröffentlicht werden", target, error)
+            fs_error(
+                "Verzeichnis kann nicht veröffentlicht werden",
+                target,
+                error,
+            )
         })?;
         Ok(PublishOutcome::Published)
     }
@@ -835,13 +843,16 @@ mod tests {
         let plan = dir_ops::plan_tree(&root, &dir_ops::WalkOptions::default()).unwrap();
         assert_eq!(plan.total_bytes, 8);
         assert_eq!(plan.skipped, 0);
-        assert!(plan
-            .entries
-            .iter()
-            .any(|entry| entry.is_dir && entry.name.as_path() == Path::new("quelle/unter")));
-        assert!(plan.entries.iter().any(|entry| {
-            !entry.is_dir && entry.name.as_path() == Path::new("quelle/a.txt")
-        }));
+        assert!(
+            plan.entries
+                .iter()
+                .any(|entry| entry.is_dir && entry.name.as_path() == Path::new("quelle/unter"))
+        );
+        assert!(
+            plan.entries.iter().any(|entry| {
+                !entry.is_dir && entry.name.as_path() == Path::new("quelle/a.txt")
+            })
+        );
         assert!(plan.entries.iter().any(|entry| {
             !entry.is_dir && entry.name.as_path() == Path::new("quelle/unter/b.txt")
         }));

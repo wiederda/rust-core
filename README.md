@@ -20,6 +20,7 @@ Andere Plattformen werden nicht als Release-Ziel zugesichert. Einzelne plattform
 | `rust-core-config` | TOML-, JSON- und YAML-fähige Konfigurationsdaten; Laden/Speichern aktuell TOML |
 | `rust-core-filesystem` | Datei-, Verzeichnis-, Pfad- und Berechtigungsfunktionen |
 | `rust-core-process` | Prozessstart, Ausgabe, Timeout und Prozessinformationen |
+| `rust-core-explorer` | Windows-Explorer-Dateizuordnungen und „Öffnen mit“ |
 | `rust-core-platform` | Betriebssystem-, Verzeichnis-, System- und Admin-Funktionen |
 | `rust-core-security` | Zeroize-Puffer, Zufallswerte, Vergleiche und temporäre Dateien; keine Verschlüsselung |
 | `rust-core-network` | Asynchrone HTTP-/HTTPS-Funktionen auf Basis von reqwest |
@@ -58,3 +59,30 @@ Für reproduzierbare Builds sollte die Anwendung später einen Release-Tag oder 
 - Die Prozess-Timeout-Funktion erfasst stdout/stderr über temporäre Dateien, damit große Ausgaben nicht an vollen Pipe-Puffern hängen bleiben.
 - Der Dateilogger rotiert stündlich.
 - Systemneustart und Herunterfahren lösen echte Betriebssystembefehle aus und benötigen passende Rechte.
+
+## Explorer-Integration
+
+`rust-core-explorer` registriert Anwendungen für den aktuellen Windows-Benutzer.
+Jede Anwendung benötigt eine eigene, dauerhaft gleichbleibende ProgId. Endungen
+werden ohne Punkt angegeben. `default_exclusions` schließt Endungen von der
+automatischen Standardzuordnung aus. Die Auswahl in Windows 10/11 kann weiterhin
+eine Bestätigung unter „Standard-Apps“ erfordern.
+
+```rust
+use rust_core_explorer::{AssociationBackup, AssociationConfig};
+
+let config = AssociationConfig {
+    app_name: "Example",
+    prog_id: "Example.Document",
+    description: "Example-Dokument",
+    extensions: &["txt", "md"],
+    default_exclusions: &[],
+};
+let mut backup = AssociationBackup::new();
+// Einstellungen und backup in der Anwendung dauerhaft speichern.
+rust_core_explorer::sync(&config, true, false, &mut backup)?;
+# Ok::<(), String>(())
+```
+
+Auf anderen Betriebssystemen liefert das Aktivieren einen Fehler.
+Tests der Windows-Registrierung sollten mit einem separaten Benutzerkonto erfolgen.

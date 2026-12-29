@@ -11,6 +11,7 @@ Alle Änderungen am Rust Core werden hier dokumentiert.
 - `rust-core-filesystem`: `safe_ops::create_unique_part_file`, `sibling_part_path`, `publish_file` und `publish_dir` für atomare, dateibasierte Ausgaben mit optionalem Überschreiben.
 - `rust-core-filesystem`: `dir_ops::plan_tree` mit `WalkOptions`, `TreePlan` und `TreePlanEntry` für rekursive Verzeichnispläne inklusive Größe und übersprungener Sonderdateien.
 - `rust-core-gui`: `file_select` bietet zusätzlich `pick_file`, `pick_file_with_title`, `pick_file_filtered`, `pick_files`, `pick_folder`, `pick_folder_with_title` und `save_file` mit `PathBuf`-Rückgabe.
+- `rust-core-network`: `blocking::get_limited_with_headers` für GET-Anfragen mit zusätzlichen Request-Headern (z. B. GitHub-API); `blocking::get_limited` bleibt unverändert.
 
 ## Version 0.1.1 (2026-11-28)
 

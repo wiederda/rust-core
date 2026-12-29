@@ -56,6 +56,21 @@ pub mod blocking {
     /// Führt einen GET mit Gesamt-Timeout und maximaler Antwortgröße aus.
     /// Weiterleitungen werden nur verfolgt, wenn auch deren Ziel die URL-Policy erfüllt.
     pub fn get_limited(url: &str, timeout: Duration, max_bytes: u64) -> Result<Vec<u8>> {
+        get_limited_with_headers(url, &[], timeout, max_bytes)
+    }
+
+    /// Führt einen GET mit zusätzlichen Request-Headern, Gesamt-Timeout und
+    /// maximaler Antwortgröße aus.
+    ///
+    /// Erweiterung von [`get_limited`] für Endpunkte, die zwingend bestimmte
+    /// Header verlangen (z. B. `Accept`/`User-Agent` bei der GitHub-API).
+    /// Die URL-Policy und das Umleitungsverhalten entsprechen [`get_limited`].
+    pub fn get_limited_with_headers(
+        url: &str,
+        headers: &[(&str, &str)],
+        timeout: Duration,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>> {
         let parsed = Url::parse(url).map_err(|e| network_error("Ungültige HTTP-URL", e))?;
         if !crate::url_policy::is_http_url_allowed(&parsed) {
             return Err(CoreError::Network("HTTP-URL ist nicht zulässig".to_owned()));
@@ -71,8 +86,11 @@ pub mod blocking {
             }))
             .build()
             .map_err(|e| network_error("HTTP-Client kann nicht erstellt werden", e))?;
-        let response = client
-            .get(parsed)
+        let mut request = client.get(parsed);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let response = request
             .send()
             .and_then(reqwest::blocking::Response::error_for_status)
             .map_err(|e| network_error("GET-Anfrage fehlgeschlagen", e))?;
@@ -354,5 +372,48 @@ mod tests {
         assert!(status::is_success(200));
         assert!(!status::is_success(404));
         assert!(status::is_error(500));
+    }
+
+    #[test]
+    fn blocking_get_sends_custom_headers() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        let port = listener.local_addr().expect("addr").port();
+        let (tx, rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 512];
+            while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+            }
+            tx.send(String::from_utf8_lossy(&buf).into_owned()).ok();
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+            );
+            let _ = stream.flush();
+        });
+
+        let body = super::blocking::get_limited_with_headers(
+            &format!("http://127.0.0.1:{port}/test"),
+            &[("Accept", "application/vnd.github.v3+json"), ("User-Agent", "test-agent")],
+            Duration::from_secs(5),
+            1024,
+        )
+        .expect("response");
+        assert_eq!(body, b"hello");
+        let request = rx.recv_timeout(Duration::from_secs(5)).expect("request");
+        let lower = request.to_lowercase();
+        assert!(lower.contains("accept: application/vnd.github.v3+json"));
+        assert!(lower.contains("user-agent: test-agent"));
+        handle.join().ok();
     }
 }

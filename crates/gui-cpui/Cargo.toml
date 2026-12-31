@@ -1,0 +1,14 @@
+[package]
+name = "rust-core-gui-cpui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust-core-error = { path = "../error" }
+cpui = "0.5.0"
+rfd = "0.15"
+
+[dev-dependencies]
+cpui-test = "0.5.0"

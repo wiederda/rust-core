@@ -17,16 +17,18 @@ Andere Plattformen werden nicht als Release-Ziel zugesichert. Einzelne plattform
 |---|---|
 | `rust-core-error` | Gemeinsamer Fehler- und Ergebnistyp |
 | `rust-core` | Grundtypen, Hilfsfunktionen und minimale Core-API |
-| `rust-core-config` | TOML-, JSON- und YAML-fähige Konfigurationsdaten; Laden/Speichern aktuell TOML |
+| `rust-core-config` | TOML-, JSON- und YAML-fähige Konfigurationsdaten; Laden/Speichern je nach Dateiendung, TOML-Helfer für beliebige Typen |
 | `rust-core-filesystem` | Datei-, Verzeichnis-, Pfad- und Berechtigungsfunktionen |
 | `rust-core-process` | Prozessstart, Ausgabe, Timeout und Prozessinformationen |
 | `rust-core-explorer` | Windows-Explorer-Dateizuordnungen und „Öffnen mit“ |
 | `rust-core-platform` | Betriebssystem-, Verzeichnis-, System- und Admin-Funktionen |
 | `rust-core-security` | Zeroize-Puffer, Zufallswerte, Vergleiche und temporäre Dateien; keine Verschlüsselung |
-| `rust-core-network` | Asynchrone HTTP-/HTTPS-Funktionen auf Basis von reqwest |
+| `rust-core-network` | HTTP-/HTTPS-Funktionen (asynchron und blockierend) auf Basis von reqwest |
 | `rust-core-logging` | Logging auf Basis von tracing |
 | `rust-core-gui` | Optionale egui-Komponenten und native Datei-/Verzeichnisauswahl |
+| `rust-core-gui-cpui` | Optionale CPUI-Komponenten und native Datei-/Verzeichnisauswahl; gleichwertige Alternative zu `rust-core-gui` |
 | `rust-core-xlsx` | Anwendungsneutrale Helfer für Excel-Blattnamen und Dateinamen |
+| `rust-core-archive` | Sichere ZIP-Archiverstellung und Auflistung von Archiveinträgen |
 
 ## Prüfen und testen
 
@@ -37,7 +39,7 @@ cargo check --workspace --all-targets
 cargo test --workspace
 ```
 
-Für einzelne Anwendungen sollte nur die benötigte Crate als Dependency eingebunden werden. Insbesondere müssen CLI-Anwendungen `rust-core-gui` nicht verwenden.
+Für einzelne Anwendungen sollte nur die benötigte Crate als Dependency eingebunden werden. Insbesondere müssen CLI-Anwendungen weder `rust-core-gui` noch `rust-core-gui-cpui` verwenden. Allgemeine GUI-Funktionen werden in beiden GUI-Crates gepflegt, frameworkspezifische Funktionen bleiben in der jeweiligen Crate; Abweichungen sind in den Referenzen dokumentiert.
 
 ## Nutzung als Git-Abhängigkeit
 

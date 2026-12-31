@@ -107,6 +107,38 @@ pub fn sanitize_filename(name: &str, fallback: &str) -> String {
     }
 }
 
+/// Bereinigt einen Dateinamen und wandelt deutsche Umlaute und `ß` in ASCII um.
+///
+/// `ä`, `ö`, `ü`, `Ä`, `Ö`, `Ü` werden zu `ae`, `oe`, `ue`, `Ae`, `Oe`, `Ue`,
+/// `ß` zu `ss`. Leerzeichen und sonstige nicht unterstützte Zeichen werden
+/// durch `_` ersetzt. Führende und abschließende Unterstriche werden entfernt.
+/// Bleibt nichts übrig, wird `fallback` zurückgegeben.
+pub fn sanitize_filename_transliterated(name: &str, fallback: &str) -> String {
+    let mut label = String::with_capacity(name.len());
+
+    for character in name.chars() {
+        match character {
+            'ä' => label.push_str("ae"),
+            'ö' => label.push_str("oe"),
+            'ü' => label.push_str("ue"),
+            'Ä' => label.push_str("Ae"),
+            'Ö' => label.push_str("Oe"),
+            'Ü' => label.push_str("Ue"),
+            'ß' => label.push_str("ss"),
+            character if character.is_ascii_alphanumeric() => label.push(character),
+            _ => label.push('_'),
+        }
+    }
+
+    let label = label.trim_matches('_');
+
+    if label.is_empty() {
+        fallback.to_string()
+    } else {
+        label.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +179,58 @@ mod tests {
         assert_eq!(sanitize_filename("C:\\Users", "Export"), "C__Users");
         assert_eq!(sanitize_filename("___", "Export"), "Export");
         assert_eq!(sanitize_filename("Projekt 2026", "Export"), "Projekt_2026");
+        assert_eq!(
+            sanitize_filename("Müller Projekt", "Export"),
+            "M_ller_Projekt"
+        );
+        assert_eq!(sanitize_filename("Straße", "Export"), "Stra_e");
+    }
+
+    #[test]
+    fn transliterates_german_filenames() {
+        assert_eq!(
+            sanitize_filename_transliterated("Müller Projekt", "Export"),
+            "Mueller_Projekt"
+        );
+        assert_eq!(
+            sanitize_filename_transliterated("Schönberg", "Export"),
+            "Schoenberg"
+        );
+        assert_eq!(
+            sanitize_filename_transliterated("Straße", "Export"),
+            "Strasse"
+        );
+        assert_eq!(
+            sanitize_filename_transliterated("Änderungen 2026", "Export"),
+            "Aenderungen_2026"
+        );
+        assert_eq!(
+            sanitize_filename_transliterated("Projekt/Test", "Export"),
+            "Projekt_Test"
+        );
+        assert_eq!(
+            sanitize_filename_transliterated("äöüÄÖÜß", "Export"),
+            "aeoeueAeOeUess"
+        );
+    }
+
+    #[test]
+    fn transliterated_filenames_trim_underscores_and_use_fallback() {
+        assert_eq!(
+            sanitize_filename_transliterated("___Müller___", "Export"),
+            "Mueller"
+        );
+        assert_eq!(
+            sanitize_filename_transliterated("Projekt 2026", "Export"),
+            "Projekt_2026"
+        );
+        assert_eq!(
+            sanitize_filename_transliterated("C:\\Users", "Export"),
+            "C__Users"
+        );
+        assert_eq!(sanitize_filename_transliterated("", "Export"), "Export");
+        assert_eq!(sanitize_filename_transliterated("___", "Export"), "Export");
+        assert_eq!(sanitize_filename_transliterated("   ", "Export"), "Export");
+        assert_eq!(sanitize_filename_transliterated("é/€", "Export"), "Export");
     }
 }

@@ -2,6 +2,19 @@
 
 Alle Änderungen am Rust Core werden hier dokumentiert.
 
+## Version 0.4.0 (2026-12-31)
+
+### Neuigkeiten
+
+- `rust-core-gui-cpui`: neues Crate als gleichwertige CPUI-Alternative zu `rust-core-gui` (`rust-core-gui` bleibt unverändert). Enthält Dialoge (Info, Bestätigung, Fehler, Warnung, Erfolg), native Datei-/Verzeichnisauswahl über `rfd` (inklusive Mehrfach-Ordnerauswahl und Filter-Normalisierung), Bestätigungen, Status- und Fortschrittsanzeigen (modal und nicht modal), wiederverwendbare Komponenten, Layout-Helfer, Info-/Konfigurationsdialoge sowie `create_default_window`/`get_default_window_style` für CPUI. Dazu Oberflächentests mit `cpui-test` und Beispielanwendung `examples/demo.rs`.
+- Workspace: `rust-version` auf 1.89 angehoben (von CPUI 0.5.0 vorausgesetzt).
+
+## Version 0.3.0 (2026-12-31)
+
+### Neuigkeiten
+
+- `rust-core-xlsx`: `sanitize_filename_transliterated` bereinigt Dateinamen und wandelt deutsche Umlaute sowie `ß` in ASCII um; `sanitize_filename` bleibt unverändert.
+
 ## Version 0.2.0 (2026-12-30)
 
 ### Neuigkeiten
@@ -25,7 +38,7 @@ Alle Änderungen am Rust Core werden hier dokumentiert.
 
 - `rust-core-filesystem`: `size_format::format_thousands` für Zahlen mit konfigurierbarem Tausendertrennzeichen.
 - `rust-core-xlsx`: neues Crate mit Helfern für Excel-Blattnamen (`sanitize_sheet_name`, `sanitize_sheet_name_or`, `unique_sheet_name`), Dateiendungen (`with_xlsx_extension`) und Dateinamen (`sanitize_filename`).
-- `rust-core-platform`: `os_functions` unterstützt das Öffnen von Dateien und Verzeichnissen unter macOS über `open`.
+- `rust-core-platform`: `os_functions` unterstützt das Öffnen von Dateien und Verzeichnissen unter Windows (`explorer.exe`) und Linux (`xdg-open`); andere Plattformen liefern einen Fehler.
 
 ## Version 0.1.0 (2026-11-19)
 
@@ -38,14 +51,14 @@ Alle Änderungen am Rust Core werden hier dokumentiert.
 
 ### Module hinzugefügt
 
-#### Core (`rust-core-core`)
+#### Core (`rust-core`)
 - Zentrale Grundfunktionen und gemeinsame Datentypen
 - Hilfsfunktionen (String-Vergleich, Pfadbehandlung)
 - Datenstrukturen (AppConfig, CoreResult)
 - Öffentliche API-Funktionen (get_version, initialize, get_system_info)
 
 #### Konfiguration (`rust-core-config`)
-- Volle TOML/JSON-Konfigurationsverwaltung
+- Konfigurationsverwaltung für TOML, JSON und YAML
 - Unterstützt app, filesystem, network, security, platform-Konfigurationen
 - Includes password policy, session timeout, 2FA-Einstellungen
 - Plattform-spezifische Pfadbehandlung (Windows, Linux)
@@ -53,7 +66,7 @@ Alle Änderungen am Rust Core werden hier dokumentiert.
 #### Dateisystem (`rust-core-filesystem`)
 - Dateiverwaltung (existiert, ist Datei, ist Verzeichnis, Größe, erstellen, löschen)
 - Verzeichnisoperationen (erstellen, löschen, auflisten)
-- Größenformatierung (B, KB, MB, GB, TB, PB)
+- Größenformatierung (IEC-Einheiten B bis PiB sowie kompakte dezimale Anzeige)
 - Dateimetadaten (Größe, Erstellungsdatum, Änderungsdatum, Readonly)
 - Berechtigungen (Chmod-ähnliche Funktionen)
 - Temporäre Dateien und Verzeichnisse
@@ -63,7 +76,7 @@ Alle Änderungen am Rust Core werden hier dokumentiert.
 #### Logging (`rust-core-logging`)
 - Verschiedene Log-Level (Trace, Debug, Info, Warn, Error, Fatal)
 - Konsolen-Logger mit Farben und Formatierung
-- Dateilogger mit Rotation und Größenbeschränkung
+- Dateilogger mit stündlicher Rotation
 - Zeitstempel (ISO-8601, human readable)
 - Einheitliches Ausgabeformat
 - Konfigurierbare Log-Level
@@ -79,7 +92,7 @@ Alle Änderungen am Rust Core werden hier dokumentiert.
 - Prozessinformationen (PID, Eltern-PID, Befehl, Status, Startzeit)
 
 #### Plattform (`rust-core-platform`)
-- Betriebssystemerkennung (Windows, Linux, macOS, Unknown)
+- Betriebssystem- und Plattformerkennung
 - Architekturinformationen (x86-64, ARM64, x86, ARM, Unknown)
 - Plattformabhängige Verzeichnisse (temp, home, current, app data, cache)
 - Systeminformationen (OS, Arch, Platform, Hostname, CPU, Memory)
@@ -89,14 +102,14 @@ Alle Änderungen am Rust Core werden hier dokumentiert.
 #### Sicherheit (`rust-core-security`)
 - Sichere Speicherbereinigung
 - Integration von `zeroize` (sichere Strings, Vectors)
-- Kryptografisch sichere Zufallswerte (ChaCha20-Poly1305-ähnlich)
-- Sichere Vergleiche (Timing-angriffssicher)
-- Passwort-Richtlinienprüfung (Stärke, Komplexität)
+- Kryptografisch sichere Zufallswerte über `rand`
+- Vergleiche in konstanter Zeit bei gleicher Länge
+- Feste Passwortrichtlinie (12 Zeichen, vier Zeichengruppen)
 - Sichere temporäre Datenverarbeitung
 - Sensible Datencontainer
 
 #### Netzwerk (`rust-core-network`)
-- HTTP/HTTPS-Client (hyper-basierte Implementierung)
+- HTTP/HTTPS-Client auf Basis von `reqwest`
 - HTTP-Methoden: GET, POST, PUT, DELETE
 - Download- und Upload-Funktionen
 - Timeout-Unterstützung

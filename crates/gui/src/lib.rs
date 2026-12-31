@@ -97,6 +97,21 @@ pub mod file_select {
         rfd::FileDialog::new().pick_files()
     }
 
+    /// Öffnet einen Dialog zur Mehrfachauswahl von Dateien mit einem Filter aus mehreren Endungen.
+    ///
+    /// `filter_name` ist die sichtbare Bezeichnung, `extensions` enthält die
+    /// Endungen ohne Punkt (z. B. `&["mp4", "mkv"]`).
+    pub fn pick_files_filtered(
+        title: &str,
+        filter_name: &str,
+        extensions: &[&str],
+    ) -> Option<Vec<PathBuf>> {
+        rfd::FileDialog::new()
+            .set_title(title)
+            .add_filter(filter_name, extensions)
+            .pick_files()
+    }
+
     /// Öffnet einen Verzeichnisdialog ohne Titel.
     pub fn pick_folder() -> Option<PathBuf> {
         rfd::FileDialog::new().pick_folder()

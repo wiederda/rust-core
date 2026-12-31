@@ -174,6 +174,158 @@ pub mod sensitive_data {
     }
 }
 
+/// Speicherung von Zugangsdaten in der Windows-Anmeldeinformationsverwaltung.
+///
+/// Unter Windows werden generische Zugangsdaten (Generic Credentials) über
+/// `CredWriteW`, `CredReadW` und `CredDeleteW` verwaltet. Auf anderen
+/// Plattformen stehen keine persistenten Speicherfunktionen bereit; die
+/// Funktionen liefern dort einen Fehler bzw. `Ok(None)` beim Lesen.
+pub mod credentials {
+    use super::*;
+
+    fn target_name(service: &str, account: &str) -> String {
+        format!("{service}:{account}")
+    }
+
+    fn validate_names(service: &str, account: &str) -> Result<()> {
+        if service.trim().is_empty() || account.trim().is_empty() {
+            return Err(CoreError::Security(
+                "Dienst und Konto für Zugangsdaten dürfen nicht leer sein".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Liest einen Wert aus einer Umgebungsvariable, sofern sie nicht leer ist.
+    pub fn load_secret_from_env(env_name: &str) -> Option<String> {
+        std::env::var(env_name)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    }
+
+    #[cfg(windows)]
+    fn wide_null(value: &str) -> Vec<u16> {
+        value.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    #[cfg(windows)]
+    pub fn store_secret(service: &str, account: &str, secret: &str) -> Result<()> {
+        use windows_sys::Win32::Security::Credentials::{
+            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
+        };
+
+        validate_names(service, account)?;
+        if secret.is_empty() {
+            return Err(CoreError::Security(
+                "Zugangsdaten-Geheimnis darf nicht leer sein".to_owned(),
+            ));
+        }
+        let mut target = wide_null(&target_name(service, account));
+        let mut username = wide_null(account);
+        let mut blob: Vec<u16> = secret.encode_utf16().collect();
+        let credential = CREDENTIALW {
+            Type: CRED_TYPE_GENERIC,
+            TargetName: target.as_mut_ptr(),
+            UserName: username.as_mut_ptr(),
+            CredentialBlobSize: (blob.len() * std::mem::size_of::<u16>()) as u32,
+            CredentialBlob: blob.as_mut_ptr() as *mut u8,
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            ..Default::default()
+        };
+        let ok = unsafe { CredWriteW(&credential, 0) };
+        blob.zeroize();
+        if ok == 0 {
+            return Err(CoreError::Security(format!(
+                "Zugangsdaten können nicht gespeichert werden: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    pub fn store_secret(service: &str, account: &str, _secret: &str) -> Result<()> {
+        validate_names(service, account)?;
+        Err(CoreError::Security(
+            "Persistente Zugangsdatenspeicherung wird nur unter Windows unterstützt".to_owned(),
+        ))
+    }
+
+    #[cfg(windows)]
+    pub fn load_secret(service: &str, account: &str) -> Result<Option<String>> {
+        use windows_sys::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredFree, CredReadW};
+
+        validate_names(service, account)?;
+        let target = wide_null(&target_name(service, account));
+        let mut credential_ptr = std::ptr::null_mut();
+        let ok = unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential_ptr) };
+        if ok == 0 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() == Some(1168) {
+                return Ok(None);
+            }
+            return Err(CoreError::Security(format!(
+                "Zugangsdaten können nicht gelesen werden: {error}"
+            )));
+        }
+        let credential = unsafe { *credential_ptr };
+        let bytes = if credential.CredentialBlobSize == 0 || credential.CredentialBlob.is_null() {
+            Vec::new()
+        } else {
+            unsafe {
+                std::slice::from_raw_parts(
+                    credential.CredentialBlob,
+                    credential.CredentialBlobSize as usize,
+                )
+            }
+            .to_vec()
+        };
+        unsafe { CredFree(credential_ptr as *const std::ffi::c_void) };
+        if bytes.len() % 2 == 0 {
+            let units: Vec<u16> = bytes
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .collect();
+            if let Ok(secret) = String::from_utf16(&units) {
+                return Ok(Some(secret));
+            }
+        }
+        Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    #[cfg(not(windows))]
+    pub fn load_secret(service: &str, account: &str) -> Result<Option<String>> {
+        validate_names(service, account)?;
+        Ok(None)
+    }
+
+    #[cfg(windows)]
+    pub fn delete_secret(service: &str, account: &str) -> Result<()> {
+        use windows_sys::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredDeleteW};
+
+        validate_names(service, account)?;
+        let target = wide_null(&target_name(service, account));
+        let ok = unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
+        if ok == 0 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() == Some(1168) {
+                return Ok(());
+            }
+            return Err(CoreError::Security(format!(
+                "Zugangsdaten können nicht gelöscht werden: {error}"
+            )));
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    pub fn delete_secret(service: &str, account: &str) -> Result<()> {
+        validate_names(service, account)?;
+        Ok(())
+    }
+}
+
 pub fn clear_sensitive_data(data: &mut [u8]) {
     memory::secure_clear(data);
 }

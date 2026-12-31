@@ -106,6 +106,242 @@ pub mod blocking {
         }
         Ok(bytes)
     }
+
+    /// Lädt eine URL gestreamt in eine Datei und meldet den Fortschritt.
+    ///
+    /// Die Datei wird neu angelegt oder überschrieben. Der Aufrufer ist für
+    /// temporäre Namen und das Aufräumen bei einem Fehler verantwortlich.
+    /// `progress` erhält die Anzahl geschriebener Bytes und die vom Server
+    /// gemeldete Gesamtgröße (falls bekannt). Es werden nur HTTP(S)-Ziele gemäß
+    /// [`crate::url_policy::is_http_url_allowed`] verwendet; Weiterleitungen
+    /// werden nur verfolgt, wenn auch ihr Ziel diese Regel erfüllt.
+    pub fn download_to_file_with_progress(
+        url: &str,
+        target: &std::path::Path,
+        headers: &[(&str, &str)],
+        connect_timeout: Duration,
+        overall_timeout: Duration,
+        max_bytes: u64,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<u64> {
+        use std::io::Write;
+
+        let parsed = Url::parse(url).map_err(|e| network_error("Ungültige HTTP-URL", e))?;
+        if !crate::url_policy::is_http_url_allowed(&parsed) {
+            return Err(CoreError::Network("HTTP-URL ist nicht zulässig".to_owned()));
+        }
+        let client = reqwest::blocking::Client::builder()
+            .connect_timeout(connect_timeout)
+            .timeout(overall_timeout)
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if crate::url_policy::is_http_url_allowed(attempt.url()) {
+                    attempt.follow()
+                } else {
+                    attempt.stop()
+                }
+            }))
+            .build()
+            .map_err(|e| network_error("HTTP-Client kann nicht erstellt werden", e))?;
+        let mut request = client.get(parsed);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let mut response = request
+            .send()
+            .and_then(reqwest::blocking::Response::error_for_status)
+            .map_err(|e| network_error("Download-Anfrage fehlgeschlagen", e))?;
+
+        let total = response.content_length();
+        if let Some(parent) = target.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                CoreError::Network(format!(
+                    "Zielverzeichnis '{}' kann nicht erstellt werden: {e}",
+                    parent.display()
+                ))
+            })?;
+        }
+        let mut file = std::fs::File::create(target).map_err(|e| {
+            CoreError::Network(format!(
+                "Zieldatei '{}' kann nicht angelegt werden: {e}",
+                target.display()
+            ))
+        })?;
+        progress(0, total);
+        let mut buffer = [0_u8; 64 * 1024];
+        let mut done = 0_u64;
+        loop {
+            let read = response
+                .read(&mut buffer)
+                .map_err(|e| network_error("Download-Antwort kann nicht gelesen werden", e))?;
+            if read == 0 {
+                break;
+            }
+            done = done.saturating_add(read as u64);
+            if done > max_bytes {
+                return Err(CoreError::Network(format!(
+                    "Download überschreitet das Limit von {max_bytes} Bytes"
+                )));
+            }
+            file.write_all(&buffer[..read]).map_err(|e| {
+                CoreError::Network(format!(
+                    "Zieldatei '{}' kann nicht geschrieben werden: {e}",
+                    target.display()
+                ))
+            })?;
+            progress(done, total);
+        }
+        file.flush().map_err(|e| {
+            CoreError::Network(format!(
+                "Zieldatei '{}' kann nicht abgeschlossen werden: {e}",
+                target.display()
+            ))
+        })?;
+        Ok(done)
+    }
+
+    /// Antwort einer blockierenden HTTP-Anfrage.
+    #[derive(Debug, Clone)]
+    pub struct HttpResponse {
+        pub status: u16,
+        pub headers: Vec<(String, String)>,
+        pub body: Vec<u8>,
+    }
+
+    impl HttpResponse {
+        pub fn is_success(&self) -> bool {
+            (200..300).contains(&self.status)
+        }
+
+        pub fn text(&self) -> String {
+            String::from_utf8_lossy(&self.body).into_owned()
+        }
+    }
+
+    fn build_blocking_client(timeout: Duration) -> Result<reqwest::blocking::Client> {
+        reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if crate::url_policy::is_http_url_allowed(attempt.url()) {
+                    attempt.follow()
+                } else {
+                    attempt.stop()
+                }
+            }))
+            .build()
+            .map_err(|e| network_error("HTTP-Client kann nicht erstellt werden", e))
+    }
+
+    fn read_limited_response(
+        response: reqwest::blocking::Response,
+        max_bytes: u64,
+    ) -> Result<HttpResponse> {
+        let status = response.status().as_u16();
+        let headers = response
+            .headers()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.to_string(),
+                    value.to_str().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect();
+        let mut bytes = Vec::new();
+        response
+            .take(max_bytes.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| network_error("HTTP-Antwort kann nicht gelesen werden", e))?;
+        if bytes.len() as u64 > max_bytes {
+            return Err(CoreError::Network(format!(
+                "HTTP-Antwort überschreitet das Limit von {max_bytes} Bytes"
+            )));
+        }
+        Ok(HttpResponse {
+            status,
+            headers,
+            body: bytes,
+        })
+    }
+
+    fn validate_request_url(url: &str) -> Result<Url> {
+        let parsed = Url::parse(url).map_err(|e| network_error("Ungültige HTTP-URL", e))?;
+        if !crate::url_policy::is_http_url_allowed(&parsed) {
+            return Err(CoreError::Network("HTTP-URL ist nicht zulässig".to_owned()));
+        }
+        Ok(parsed)
+    }
+
+    /// Führt eine beliebige HTTP-Anfrage blockierend aus und liefert Status,
+    /// Header und Body auch bei HTTP-Fehlercodes zurück.
+    ///
+    /// Der Body wird auf `max_bytes` begrenzt. Die URL muss die Regeln aus
+    /// [`crate::url_policy::is_http_url_allowed`] erfüllen.
+    pub fn request_bytes(
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+        timeout: Duration,
+        max_bytes: u64,
+    ) -> Result<HttpResponse> {
+        let parsed = validate_request_url(url)?;
+        let client = build_blocking_client(timeout)?;
+        let method = Method::from_bytes(method.as_bytes())
+            .map_err(|e| CoreError::Validation(format!("Ungültige HTTP-Methode: {e}")))?;
+        let mut request = client.request(method, parsed);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        if let Some(bytes) = body {
+            request = request.body(bytes.to_vec());
+        }
+        let response = request
+            .send()
+            .map_err(|e| network_error("HTTP-Anfrage fehlgeschlagen", e))?;
+        read_limited_response(response, max_bytes)
+    }
+
+    /// Lädt eine lokale Datei blockierend als Request-Body hoch.
+    ///
+    /// Die Datei wird nicht vollständig in den Speicher geladen. Der
+    /// `Content-Type` kann über die Header gesetzt werden.
+    pub fn upload_file(
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        file_path: &std::path::Path,
+        timeout: Duration,
+        max_bytes: u64,
+    ) -> Result<HttpResponse> {
+        let parsed = validate_request_url(url)?;
+        let client = build_blocking_client(timeout)?;
+        let method = Method::from_bytes(method.as_bytes())
+            .map_err(|e| CoreError::Validation(format!("Ungültige HTTP-Methode: {e}")))?;
+        let metadata = std::fs::metadata(file_path).map_err(|e| {
+            CoreError::Network(format!(
+                "Upload-Datei '{}' kann nicht gelesen werden: {e}",
+                file_path.display()
+            ))
+        })?;
+        let file = std::fs::File::open(file_path).map_err(|e| {
+            CoreError::Network(format!(
+                "Upload-Datei '{}' kann nicht geöffnet werden: {e}",
+                file_path.display()
+            ))
+        })?;
+        let mut request = client
+            .request(method, parsed)
+            .body(reqwest::blocking::Body::sized(file, metadata.len()));
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let response = request
+            .send()
+            .map_err(|e| network_error("Upload-Anfrage fehlgeschlagen", e))?;
+        read_limited_response(response, max_bytes)
+    }
 }
 
 /// HTTP-Client.
@@ -404,7 +640,10 @@ mod tests {
 
         let body = super::blocking::get_limited_with_headers(
             &format!("http://127.0.0.1:{port}/test"),
-            &[("Accept", "application/vnd.github.v3+json"), ("User-Agent", "test-agent")],
+            &[
+                ("Accept", "application/vnd.github.v3+json"),
+                ("User-Agent", "test-agent"),
+            ],
             Duration::from_secs(5),
             1024,
         )

@@ -5,6 +5,7 @@ use std::path::Path;
 
 use rust_core::types::AppConfig;
 use rust_core_error::{CoreError, Result};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -236,6 +237,58 @@ pub fn validate_config(config: &CoreConfig) -> Result<()> {
     Ok(())
 }
 
+/// Lädt eine TOML-Datei in einen beliebigen Anwendungstyp.
+///
+/// Ergänzt [`load_config`] für anwendungsspezifische Konfigurationen, die
+/// nicht dem gemeinsamen [`CoreConfig`]-Schema folgen.
+pub fn load_toml<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    let content = std::fs::read_to_string(path).map_err(|e| {
+        CoreError::Config(format!(
+            "Konfiguration '{}' kann nicht gelesen werden: {e}",
+            path.display()
+        ))
+    })?;
+    toml::from_str(&content)
+        .map_err(|e| CoreError::Config(format!("TOML-Konfiguration ist ungültig: {e}")))
+}
+
+/// Speichert einen beliebigen Anwendungstyp atomar als TOML-Datei.
+///
+/// Die Datei wird zunächst vollständig in eine temporäre Datei im selben
+/// Verzeichnis geschrieben und anschließend das Ziel ersetzt.
+pub fn save_toml<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    let content = toml::to_string_pretty(value).map_err(|e| {
+        CoreError::Config(format!(
+            "TOML-Konfiguration kann nicht serialisiert werden: {e}"
+        ))
+    })?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(|e| {
+        CoreError::Config(format!(
+            "Temporäre Konfigurationsdatei kann nicht erstellt werden: {e}"
+        ))
+    })?;
+    temporary.write_all(content.as_bytes()).map_err(|e| {
+        CoreError::Config(format!("Konfiguration kann nicht geschrieben werden: {e}"))
+    })?;
+    temporary.as_file().sync_all().map_err(|e| {
+        CoreError::Config(format!(
+            "Konfiguration kann nicht synchronisiert werden: {e}"
+        ))
+    })?;
+    temporary.persist(path).map_err(|e| {
+        CoreError::Config(format!(
+            "Konfigurationsdatei kann nicht ersetzt werden: {}",
+            e.error
+        ))
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,5 +314,24 @@ mod tests {
         let loaded = load_config(&path).unwrap();
         assert_eq!(loaded.app.name, config.app.name);
         assert_eq!(loaded.network.port, config.network.port);
+    }
+
+    #[test]
+    fn saves_and_loads_application_toml() {
+        #[derive(Debug, PartialEq, Serialize, Deserialize)]
+        struct AppSettings {
+            theme: String,
+            parallel: usize,
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.toml");
+        let settings = AppSettings {
+            theme: "dark".to_owned(),
+            parallel: 3,
+        };
+        save_toml(&path, &settings).unwrap();
+        let loaded: AppSettings = load_toml(&path).unwrap();
+        assert_eq!(loaded, settings);
     }
 }

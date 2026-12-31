@@ -1,0 +1,11 @@
+[package]
+name = "rust-core-archive"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust-core-error = { path = "../error" }
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
+tempfile = "3.14"

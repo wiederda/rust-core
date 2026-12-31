@@ -2,10 +2,16 @@
 
 Alle Änderungen am Rust Core werden hier dokumentiert.
 
-## Unveröffentlicht
+## Version 0.2.0 (2026-12-30)
 
 ### Neuigkeiten
 
+- `rust-core-archive`: neues Crate mit `ZipEntry`, `is_safe_archive_name` und `create_zip` zum sicheren Erstellen von ZIP-Archiven (DEFLATE, atomar über temporäre Datei).
+- `rust-core-network`: `blocking::HttpResponse`, `blocking::request_bytes` und `blocking::upload_file` für authentifizierte JSON- und Datei-Upload-Anfragen (z. B. GitHub-API); bestehende Funktionen bleiben unverändert.
+- `rust-core-security`: `credentials::store_secret`, `load_secret`, `delete_secret` und `load_secret_from_env` für die Windows-Anmeldeinformationsverwaltung bzw. Umgebungsvariable.
+- `rust-core-config`: `load_toml` und `save_toml` für beliebige anwendungsspezifische TOML-Konfigurationen.
+- `rust-core-process`: `execution::configure_hidden_console` und `output::execute_and_capture_hidden` für GUI-Anwendungen ohne sichtbares Konsolenfenster.
+- `rust-core-gui`: `file_select::pick_files_filtered` für Mehrfachauswahl mit Filter.
 - `rust-core`: `progress::Progress` mit `percent` und `fraction` als gemeinsamer Fortschrittswert.
 - `rust-core-filesystem`: `path_handling::with_appended_extension` und `strip_appended_extension` für angehängte Dateiendungen.
 - `rust-core-filesystem`: `safe_ops::create_unique_part_file`, `sibling_part_path`, `publish_file` und `publish_dir` für atomare, dateibasierte Ausgaben mit optionalem Überschreiben.

@@ -35,6 +35,22 @@ pub mod execution {
     ) -> Result<ProcessOutput> {
         timeouts::execute_with_timeout(name, args, timeout_secs)
     }
+
+    /// Verhindert, dass ein gestarteter Prozess unter Windows ein
+    /// Konsolenfenster öffnet. Auf anderen Plattformen hat der Aufruf keine
+    /// Auswirkung.
+    pub fn configure_hidden_console(command: &mut Command) {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = command;
+        }
+    }
 }
 
 /// Argumentprüfung und Shell-Darstellung.
@@ -63,8 +79,25 @@ pub mod output {
     use super::{Command, CoreError, Result, arguments};
 
     pub fn execute_and_capture(name: &str, args: &[&str]) -> Result<ProcessOutput> {
+        execute_capture(name, args, false)
+    }
+
+    /// Wie [`execute_and_capture`], unter Windows jedoch ohne sichtbares Konsolenfenster.
+    ///
+    /// Für GUI-Anwendungen geeignet, die FFmpeg/ffprobe oder ähnliche
+    /// Konsolenprogramme im Hintergrund ausführen.
+    pub fn execute_and_capture_hidden(name: &str, args: &[&str]) -> Result<ProcessOutput> {
+        execute_capture(name, args, true)
+    }
+
+    fn execute_capture(name: &str, args: &[&str], hidden: bool) -> Result<ProcessOutput> {
         arguments::validate_args(args)?;
-        let output = Command::new(name).args(args).output().map_err(|e| {
+        let mut command = Command::new(name);
+        command.args(args);
+        if hidden {
+            super::execution::configure_hidden_console(&mut command);
+        }
+        let output = command.output().map_err(|e| {
             CoreError::Process(format!(
                 "Programm '{name}' kann nicht ausgeführt werden: {e}"
             ))
